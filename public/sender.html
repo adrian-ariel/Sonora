@@ -1,13 +1,5 @@
-<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AirPC · Enviar</title><link rel="stylesheet" href="style.css"></head>
-<body><main>
-<div class="logo">AirPC</div>
-<h1>PC → iPhone</h1>
-<p class="sub">Transmita o som do computador em tempo real</p>
-<canvas id="viz"></canvas>
-<button id="btn">Compartilhar áudio do PC</button>
-<div class="pill" id="pill" data-s="idle"><span class="dot"></span><span id="status">Aguardando</span></div>
-<p class="hint">Na janela: escolha <b>Tela inteira</b> e marque <b>Compartilhar áudio do sistema</b>.</p>
-</main>
-<script src="viz.js"></script><script src="sender.js"></script></body></html>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sonora · Enviar</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="ambient"><i></i><i></i></div><header><a class="brand" href="/"><img src="logo.svg" alt=""> Sonora</a><span class="badge">ÁUDIO LOCAL</span></header>
+<main><section class="hero"><div class="eyebrow"><span class="dot"></span> SEU SOM, EM TODO LUGAR</div><h1>Seu áudio.<br><span>Mais perto de você.</span></h1><p>Leve o som do computador para o celular, em tempo real e pela sua rede.</p></section>
+<section class="layout"><div class="glass player"><div class="card-head"><div><div class="eyebrow">TRANSMISSÃO</div><h2>Som do computador</h2></div><div class="pill" id="pill" data-s="idle"><span class="dot"></span><span id="status">Pronto para começar</span></div></div><canvas id="viz"></canvas><button id="btn">Compartilhar áudio <span>↗</span></button><p class="hint">Ao iniciar, o Sonora captura o áudio do sistema enquanto a transmissão estiver ativa.</p></div>
+<aside class="glass pairing"><div class="eyebrow">CONECTAR DISPOSITIVO</div><h2>Continue no celular</h2><p>Na mesma rede Wi-Fi, abra a câmera e leia o código.</p><div class="qr"><img id="qr" alt="QR code para conectar o celular"></div><div class="address" id="url">Preparando conexão...</div><small>O código é exclusivo desta sessão.</small></aside></section><footer>Feito para ouvir mais perto. <span>SONORA · REDE LOCAL</span></footer></main><script src="viz.js"></script><script src="sender.js"></script></body></html>

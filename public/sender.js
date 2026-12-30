@@ -3,20 +3,26 @@ const setStatus = (t, s = 'idle') => { $('status').textContent = t; $('pill').da
 const viz = startViz($('viz'));
 let stream = null, pc = null, receiverReady = false, actx = null;
 
-const post = m => fetch('/signal?from=sender', { method: 'POST', body: JSON.stringify(m) });
-const es = new EventSource('/events?role=sender');
+let token = '';
+const post = m => fetch('/signal?from=sender&token=' + encodeURIComponent(token), { method: 'POST', body: JSON.stringify(m) });
+fetch('/config').then(r => r.json()).then(config => {
+  token = config.token;
+  if (config.qr) { $('qr').src = config.qr; $('url').textContent = config.url.split('#')[0]; }
+  else $('url').textContent = 'Conecte o PC a uma rede Wi-Fi.';
+  const es = new EventSource('/events?role=sender&token=' + encodeURIComponent(token));
 
 es.onmessage = async e => {
   const m = JSON.parse(e.data);
-  if (m.type === 'ready') { receiverReady = true; setStatus('iPhone conectado', 'wait'); tryOffer(); }
+  if (m.type === 'ready') { receiverReady = true; setStatus('Celular conectado', 'wait'); tryOffer(); }
   else if (m.type === 'answer' && pc) await pc.setRemoteDescription(m.sdp);
   else if (m.type === 'ice' && pc) await pc.addIceCandidate(m.candidate).catch(() => {});
   else if (m.type === 'peer-left') {
     receiverReady = false;
     if (pc) { pc.close(); pc = null; }
-    setStatus(stream ? 'Aguardando iPhone' : 'iPhone desconectado', 'wait');
+    setStatus(stream ? 'Aguardando celular' : 'Celular desconectado', 'wait');
   }
-};
+  };
+}).catch(() => setStatus('Não foi possível iniciar a sessão', 'err'));
 
 $('btn').onclick = async () => {
   try {
@@ -34,7 +40,7 @@ $('btn').onclick = async () => {
     actx = actx || new AudioContext({ latencyHint: 'interactive' });
     attachAnalyser(actx, stream, viz);
     $('btn').disabled = true;
-    setStatus(receiverReady ? 'Conectando...' : 'Abra o site no iPhone e toque em Ouvir', 'wait');
+    setStatus(receiverReady ? 'Conectando...' : 'Leia o QR code e toque em Ouvir', 'wait');
     tryOffer();
   } catch (err) { setStatus('Erro: ' + err.message, 'err'); }
 };

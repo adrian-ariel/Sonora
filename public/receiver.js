@@ -2,17 +2,20 @@ const $ = id => document.getElementById(id);
 const setStatus = (t, s = 'idle') => { $('status').textContent = t; $('pill').dataset.s = s; };
 const audio = $('audio'), viz = startViz($('viz'));
 let pc = null, queue = Promise.resolve(), actx = null;
+const token = location.hash.slice(1);
 
-const post = m => fetch('/signal?from=receiver', { method: 'POST', body: JSON.stringify(m) });
+const post = m => fetch('/signal?from=receiver&token=' + encodeURIComponent(token), { method: 'POST', body: JSON.stringify(m) });
 
 $('vol').oninput = e => { audio.volume = e.target.value; $('volv').textContent = Math.round(e.target.value * 100) + '%'; };
 
 $('btn').onclick = () => {
+  if (!token) return setStatus('Leia o QR code no computador', 'err');
   audio.play().catch(() => {}); // desbloqueia áudio no iOS
   actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   actx.resume();
   $('btn').disabled = true;
-  const es = new EventSource('/events?role=receiver');
+  const es = new EventSource('/events?role=receiver&token=' + encodeURIComponent(token));
+  es.onerror = () => setStatus('Conexão indisponível. Confira a rede.', 'err');
   es.onopen = () => { setStatus('Aguardando o PC...', 'wait'); post({ type: 'ready' }); };
   es.onmessage = e => { const m = JSON.parse(e.data); queue = queue.then(() => handle(m)).catch(console.error); };
 };

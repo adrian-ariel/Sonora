@@ -10,7 +10,7 @@ function startViz(canvas) {
     ctx.clearRect(0, 0, w, h);
     if (st.analyser) { data = data || new Uint8Array(st.analyser.frequencyBinCount); st.analyser.getByteFrequencyData(data); }
     const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#7c5cff'); g.addColorStop(1, '#22d3ee'); ctx.fillStyle = g;
+    g.addColorStop(0, '#777780'); g.addColorStop(1, '#f5f5f7'); ctx.fillStyle = g;
     const bw = w / N;
     for (let i = 0; i < N; i++) {
       let v = data && st.analyser ? data[Math.floor(i * data.length * 0.55 / N)] / 255 : 0;
