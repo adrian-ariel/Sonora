@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AirPC · Ouvir</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<div class="logo">AirPC</div>
+<h1>Receptor</h1>
+<p class="sub">O som do seu PC, ao vivo aqui</p>
+<canvas id="viz"></canvas>
+<button id="btn">Ouvir</button>
+<div class="pill" id="pill" data-s="idle"><span class="dot"></span><span id="status">Toque em Ouvir</span></div>
+<div class="row"><input id="vol" type="range" min="0" max="1" step="0.01" value="1"><span id="volv">100%</span></div>
+<div class="chip" id="lat"></div>
+<audio id="audio" playsinline autoplay></audio>
+</main>
+<script src="viz.js"></script><script src="receiver.js"></script></body></html>
