@@ -1,46 +1,55 @@
-// Servidor de sinalização (sem dependências). Uso: node server.js
-const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
-const PORT = 3000;
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const QRCode = require('qrcode');
+const token = crypto.randomBytes(24).toString('base64url');
 const clients = { sender: null, receiver: null };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const send = (res, msg) => res && res.write(`data: ${JSON.stringify(msg)}\n\n`);
-
-http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x');
+const local = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+function address() {
+  const all = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal);
+  return (all.find(i => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address)) || all[0] || {}).address;
+}
+function start(port = 3000) {
+ const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store');
+  if (u.pathname === '/config') {
+    if (!local(req)) { res.writeHead(403); return res.end(); }
+    const ip = address();
+    const url = ip ? `http://${ip}:${server.address().port}/receiver.html#${token}` : null;
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify({ token, url, qr: url ? await QRCode.toDataURL(url, { margin: 1, width: 256, color: { dark: '#111111', light: '#ffffff' } }) : null }));
+  }
   if (u.pathname === '/events') {
     const role = u.searchParams.get('role');
+    if (!['sender','receiver'].includes(role) || u.searchParams.get('token') !== token || (role === 'sender' && !local(req))) { res.writeHead(403); return res.end(); }
+    if (clients[role]) { res.writeHead(409); return res.end(); }
     const other = role === 'sender' ? 'receiver' : 'sender';
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write('\n');
-    clients[role] = res;
+    res.write('\n'); clients[role] = res;
     send(clients[other], { type: 'peer-joined', role });
     if (clients[other]) send(res, { type: 'peer-joined', role: other });
-    req.on('close', () => {
-      if (clients[role] === res) clients[role] = null;
-      send(clients[other], { type: 'peer-left' });
-    });
+    req.on('close', () => { if (clients[role] === res) { clients[role] = null; send(clients[other], { type: 'peer-left' }); } });
     return;
   }
   if (u.pathname === '/signal' && req.method === 'POST') {
-    let b = '';
-    req.on('data', c => b += c);
-    req.on('end', () => {
-      const to = u.searchParams.get('from') === 'sender' ? 'receiver' : 'sender';
-      try { send(clients[to], JSON.parse(b)); } catch {}
-      res.end('ok');
-    });
+    const from = u.searchParams.get('from');
+    if (!['sender','receiver'].includes(from) || u.searchParams.get('token') !== token || (from === 'sender' && !local(req))) { res.writeHead(403); return res.end(); }
+    let b = ''; req.on('data', c => { b += c; if (b.length > 65536) req.destroy(); });
+    req.on('end', () => { try { const m = JSON.parse(b); if (['ready','offer','answer','ice'].includes(m.type)) send(clients[from === 'sender' ? 'receiver' : 'sender'], m); } catch {} res.end('ok'); });
     return;
   }
-  let f = u.pathname === '/' ? '/sender.html' : u.pathname;
-  f = path.join(__dirname, 'public', path.normalize(f).replace(/^(\.\.[\/\\])+/, ''));
-  fs.readFile(f, (err, data) => {
+  const name = u.pathname === '/' ? '/sender.html' : u.pathname;
+  const allowed = ['/sender.html','/receiver.html','/sender.js','/receiver.js','/viz.js','/style.css','/logo.svg'];
+  if (!allowed.includes(name) || (name === '/sender.html' && !local(req))) { res.writeHead(404); return res.end('404'); }
+  fs.readFile(path.join(__dirname, 'public', name), (err, data) => {
     if (err) { res.writeHead(404); return res.end('404'); }
-    res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'text/plain' });
-    res.end(data);
+    res.writeHead(200, { 'Content-Type': types[path.extname(name)] || 'application/octet-stream' }); res.end(data);
   });
-}).listen(PORT, '0.0.0.0', () => {
-  console.log(`\nPC (abra no navegador):  http://localhost:${PORT}`);
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const i of list)
-      if (i.family === 'IPv4' && !i.internal) console.log(`iPhone (Safari):         http://${i.address}:${PORT}/receiver.html`);
-});
+ });
+ return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '0.0.0.0', () => resolve(server)); });
+}
+if (require.main === module) start().then(() => console.log('Sonora: http://localhost:3000')).catch(console.error);
+module.exports = { start };
