@@ -2,6 +2,10 @@
 
 Transmita o áudio do Windows para um celular na mesma rede local. O PC executa o aplicativo Electron; o celular abre o receptor pelo QR code e toca em **Ouvir**. A transmissão usa WebRTC e mantém as configurações de Opus e latência do projeto original.
 
+## Sobre a criação
+
+O Sonora nasceu de uma ideia de Adrian Ariel, que definiu a proposta, apresentou a estrutura inicial do projeto e orientou as decisões, incluindo o uso de Electron. O código e a interface foram desenvolvidos com auxílio de inteligência artificial, em um processo de programação assistida por IA (vibe coding).
+
 ## Usar
 
 1. Abra o Sonora no Windows.
