@@ -26,7 +26,7 @@ es.onmessage = async e => {
 
 $('btn').onclick = async () => {
   try {
-    const s = await navigator.mediaDevices.getDisplayMedia({
+    const s = window.linuxAudio ? await captureLinux() : await navigator.mediaDevices.getDisplayMedia({
       video: true,
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, latency: 0 }
     });
@@ -64,4 +64,33 @@ async function tryOffer() {
   offer.sdp = tuneOpus(offer.sdp);
   await pc.setLocalDescription(offer);
   post({ type: 'offer', sdp: pc.localDescription });
+}
+
+
+async function captureLinux() {
+  actx ||= new AudioContext({ latencyHint: 'interactive' });
+  await actx.resume();
+  const destination = actx.createMediaStreamDestination();
+  let next = 0;
+  window.linuxAudio.start(bytes => {
+      const samples = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+      const buffer = actx.createBuffer(2, samples.length / 2, 48000);
+      for (let channel = 0; channel < 2; channel++) {
+        const out = buffer.getChannelData(channel);
+        for (let i = 0; i < out.length; i++) out[i] = samples[2 * i + channel] / 32768;
+      }
+      if (next > actx.currentTime + 0.25) return;
+      const source = actx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(destination);
+      if (next <= actx.currentTime) next = actx.currentTime + 0.05;
+      source.start(next);
+      next += buffer.duration;
+    }, () => {
+      const track = destination.stream.getAudioTracks()[0];
+      track.stop();
+      track.onended?.();
+      setStatus('Verifique a saída de som e instale pulseaudio-utils', 'err');
+    });
+  return destination.stream;
 }

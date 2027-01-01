@@ -1,0 +1,49 @@
+name: Sonora Linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/linux.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test
+      - run: npm run dist:linux
+      - run: |
+          cd dist
+          dpkg-deb --info Sonora-linux-x86_64.deb
+          sha256sum Sonora-linux-x86_64.{deb,AppImage} > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+            dist/SHA256SUMS
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create v1.0.1-linux --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title 'Sonora 1.0.1 para Linux x86-64' \
+            --notes 'Ubuntu/Debian: baixe o .deb e execute sudo apt install ./Sonora-linux-x86_64.deb na pasta do arquivo. AppImage requer pactl e parec (pulseaudio-utils 15+) e FUSE 2. Use PulseAudio ou PipeWire com pipewire-pulse. Selecione a saída de som antes de compartilhar.' \
+            *.deb *.AppImage SHA256SUMS

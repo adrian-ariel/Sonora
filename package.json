@@ -1,12 +1,67 @@
 {
   "name": "sonora-local-audio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Transmita o áudio do computador para o celular na rede local.",
   "main": "main.js",
   "author": "Sonora",
   "license": "UNLICENSED",
-  "scripts": { "start": "electron .", "dev:server": "node server.js", "dist": "electron-builder --win nsis" },
-  "dependencies": { "qrcode": "1.5.4" },
-  "devDependencies": { "electron": "45.8.3", "electron-builder": "26.18.0" },
-  "build": { "appId": "app.sonora.local", "productName": "Sonora", "files": ["main.js", "server.js", "public/**/*", "assets/icon.png"], "win": { "target": "nsis", "icon": "assets/icon.png" }, "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true } }
+  "scripts": {
+    "start": "electron .",
+    "dev:server": "node server.js",
+    "dist": "electron-builder --win nsis",
+    "dist:linux": "electron-builder --linux deb AppImage --x64 --publish never"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.sonora.local",
+    "productName": "Sonora",
+    "files": [
+      "main.js",
+      "server.js",
+      "public/**/*",
+      "assets/icon.png",
+      "linux.js",
+      "preload.js"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Audio",
+      "executableName": "sonora",
+      "artifactName": "Sonora-linux-x86_64.${ext}",
+      "maintainer": "Adrian Ariel <adrian-ariel@users.noreply.github.com>"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "pulseaudio-utils (>= 15)"
+      ]
+    }
+  },
+  "homepage": "https://github.com/adrian-ariel/Sonora"
 }

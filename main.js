@@ -11,7 +11,8 @@ app.whenReady().then(async () => {
       callback(sources.length ? { video: sources[0], audio: 'loopback' } : {});
     } catch { callback({}); }
   });
-  const win = new BrowserWindow({ width: 1100, height: 780, minWidth: 760, minHeight: 640, backgroundColor: '#080809', title: 'Sonora', icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const win = new BrowserWindow({ width: 1100, height: 780, minWidth: 760, minHeight: 640, backgroundColor: '#080809', title: 'Sonora', icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  if (process.platform === 'linux') require('./linux').installCapture(require('electron').ipcMain, win.webContents, origin);
   win.removeMenu();
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(origin + '/')) e.preventDefault(); });
