@@ -4,25 +4,39 @@ const viz = startViz($('viz'));
 let stream = null, pc = null, receiverReady = false, actx = null;
 
 let token = '';
+let candidates = [];
+let signalQueue = Promise.resolve();
 const post = m => fetch('/signal?from=sender&token=' + encodeURIComponent(token), { method: 'POST', body: JSON.stringify(m) });
 fetch('/config').then(r => r.json()).then(config => {
   token = config.token;
   if (config.qr) { $('qr').src = config.qr; $('url').textContent = config.url.split('#')[0]; }
   else $('url').textContent = 'Conecte o PC a uma rede Wi-Fi.';
-  const es = new EventSource('/events?role=sender&token=' + encodeURIComponent(token));
+  const es = new EventSource('/events?role=sender&token=' + encodeURIComponent(token) + '&client=' + crypto.randomUUID());
 
-es.onmessage = async e => {
-  const m = JSON.parse(e.data);
-  if (m.type === 'ready') { receiverReady = true; setStatus('Celular conectado', 'wait'); tryOffer(); }
-  else if (m.type === 'answer' && pc) await pc.setRemoteDescription(m.sdp);
-  else if (m.type === 'ice' && pc) await pc.addIceCandidate(m.candidate).catch(() => {});
-  else if (m.type === 'peer-left') {
-    receiverReady = false;
-    if (pc) { pc.close(); pc = null; }
-    setStatus(stream ? 'Aguardando celular' : 'Celular desconectado', 'wait');
-  }
+  es.onmessage = e => {
+    signalQueue = signalQueue.then(() => handleSignal(e)).catch(console.error);
   };
 }).catch(() => setStatus('Não foi possível iniciar a sessão', 'err'));
+
+async function handleSignal(e) {
+  const m = JSON.parse(e.data);
+  if (m.type === 'ready') {
+    receiverReady = true;
+    if (m.restart && pc) { pc.close(); pc = null; }
+    if (!pc) setStatus('Celular conectado', 'wait');
+    await tryOffer();
+  } else if (m.type === 'answer' && pc) {
+    const current = pc;
+    await current.setRemoteDescription(m.sdp);
+    for (const candidate of candidates.splice(0)) await current.addIceCandidate(candidate).catch(console.warn);
+  } else if (m.type === 'ice' && pc) {
+    if (!pc.remoteDescription) candidates.push(m.candidate);
+    else await pc.addIceCandidate(m.candidate).catch(console.warn);
+  } else if (m.type === 'peer-left') {
+    receiverReady = false;
+    if (pc?.connectionState !== 'connected') setStatus('Aguardando celular', 'wait');
+  }
+}
 
 $('btn').onclick = async () => {
   try {
@@ -48,7 +62,9 @@ $('btn').onclick = async () => {
 async function tryOffer() {
   if (!stream || !receiverReady) return;
   if (pc && ['new', 'connecting', 'connected'].includes(pc.connectionState)) return;
-  pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', iceCandidatePoolSize: 0 });
+  pc?.close();
+  candidates = [];
+  const current = pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', iceCandidatePoolSize: 0 });
   stream.getTracks().forEach(t => {
     t.contentHint = 'music';
     const snd = pc.addTrack(t, stream);
@@ -59,10 +75,16 @@ async function tryOffer() {
     }
   });
   pc.onicecandidate = e => e.candidate && post({ type: 'ice', candidate: e.candidate });
-  pc.onconnectionstatechange = () => { if (pc && pc.connectionState === 'connected') setStatus('Transmitindo ao vivo', 'live'); };
+  pc.onconnectionstatechange = () => {
+    if (pc !== current) return;
+    if (pc.connectionState === 'connected') setStatus('Transmitindo ao vivo', 'live');
+    if (['failed', 'disconnected'].includes(pc.connectionState)) setStatus('Aguardando reconexão', 'wait');
+  };
   const offer = await pc.createOffer();
   offer.sdp = tuneOpus(offer.sdp);
-  await pc.setLocalDescription(offer);
+  if (pc !== current) return;
+  await current.setLocalDescription(offer);
+  if (pc !== current) return;
   post({ type: 'offer', sdp: pc.localDescription });
 }
 

@@ -8,32 +8,97 @@ const post = m => fetch('/signal?from=receiver&token=' + encodeURIComponent(toke
 
 $('vol').oninput = e => { audio.volume = e.target.value; $('volv').textContent = Math.round(e.target.value * 100) + '%'; };
 
+let events, retry, watchdog, reconnect;
+const client = crypto.getRandomValues(new Uint32Array(4)).join('-');
+
+function resumeAudio() {
+  actx.resume().catch(console.warn);
+  if (!audio.srcObject) return;
+  audio.play().then(() => {
+    $('btn').disabled = true;
+    if (pc?.connectionState === 'connected') setStatus('Tocando ao vivo', 'live');
+  }).catch(() => {
+    $('btn').disabled = false;
+    setStatus('Toque em Ouvir para retomar', 'err');
+  });
+}
+
+function requestAudio() {
+  clearTimeout(retry);
+  if (pc?.connectionState === 'connected') return;
+  setStatus('Aguardando o PC...', 'wait');
+  post({ type: 'ready', restart: true }).catch(console.warn);
+  retry = setTimeout(requestAudio, 12000);
+}
+
+function connect() {
+  clearTimeout(reconnect);
+  events?.close();
+  events = new EventSource('/events?role=receiver&token=' + encodeURIComponent(token) + '&client=' + client);
+  function armWatchdog() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(connect, 35000);
+  }
+  armWatchdog();
+  events.onerror = () => {
+    if (pc?.connectionState !== 'connected') setStatus('Reconectando...', 'wait');
+    if (events.readyState === EventSource.CLOSED) reconnect = setTimeout(connect, 4000);
+  };
+  events.onopen = () => {
+    armWatchdog();
+    if (pc?.connectionState !== 'connected') requestAudio();
+  };
+  events.onmessage = e => {
+    armWatchdog();
+    const m = JSON.parse(e.data);
+    queue = queue.then(() => handle(m)).catch(console.error);
+  };
+}
+
 $('btn').onclick = () => {
   if (!token) return setStatus('Leia o QR code no computador', 'err');
-  audio.play().catch(() => {}); // desbloqueia áudio no iOS
-  actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-  actx.resume();
+  actx ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   $('btn').disabled = true;
-  const es = new EventSource('/events?role=receiver&token=' + encodeURIComponent(token));
-  es.onerror = () => setStatus('Conexão indisponível. Confira a rede.', 'err');
-  es.onopen = () => { setStatus('Aguardando o PC...', 'wait'); post({ type: 'ready' }); };
-  es.onmessage = e => { const m = JSON.parse(e.data); queue = queue.then(() => handle(m)).catch(console.error); };
+  resumeAudio();
+  if (!events) connect();
 };
 
+function recover() {
+  if (!events) return;
+  resumeAudio();
+  if (events.readyState !== EventSource.OPEN) connect();
+  else if (pc?.connectionState !== 'connected') requestAudio();
+}
+window.addEventListener('online', recover);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) recover(); });
+
 async function handle(m) {
-  if (m.type === 'peer-joined' && m.role === 'sender') return post({ type: 'ready' });
+  if (m.type === 'peer-joined' && m.role === 'sender' && !pc && !retry) return requestAudio();
   if (m.type === 'offer') {
+    clearTimeout(retry);
+    retry = setTimeout(requestAudio, 12000);
     if (pc) pc.close();
-    pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
+    const current = pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
     pc.onicecandidate = e => e.candidate && post({ type: 'ice', candidate: e.candidate });
     pc.ontrack = e => {
-      try { e.receiver.playoutDelayHint = 0; } catch {}
-      try { if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; } catch {}
+      if (pc !== current) return;
       audio.srcObject = e.streams[0];
-      audio.play().catch(() => setStatus('Toque no botão para liberar o som', 'err'));
+      resumeAudio();
       attachAnalyser(actx, e.streams[0], viz);
     };
-    pc.onconnectionstatechange = () => { if (pc && pc.connectionState === 'connected') setStatus('Tocando ao vivo', 'live'); };
+    pc.onconnectionstatechange = () => {
+      if (pc !== current) return;
+      const state = pc.connectionState;
+      if (state === 'connected') {
+        clearTimeout(retry);
+        retry = null;
+        resumeAudio();
+      } else if (state === 'disconnected' || state === 'failed') {
+        setStatus('Reconectando...', 'wait');
+        clearTimeout(retry);
+        retry = setTimeout(requestAudio, state === 'failed' ? 500 : 4000);
+      }
+    };
     await pc.setRemoteDescription(m.sdp);
     const answer = await pc.createAnswer();
     answer.sdp = tuneOpus(answer.sdp);
@@ -41,8 +106,11 @@ async function handle(m) {
     post({ type: 'answer', sdp: pc.localDescription });
   } else if (m.type === 'ice' && pc) await pc.addIceCandidate(m.candidate).catch(() => {});
   else if (m.type === 'peer-left') {
+    if (pc?.connectionState === 'connected') return;
     setStatus('PC desconectado', 'wait'); $('lat').textContent = '';
     if (pc) { pc.close(); pc = null; }
+    clearTimeout(retry);
+    retry = setTimeout(requestAudio, 4000);
   }
 }
 

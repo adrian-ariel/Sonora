@@ -25,13 +25,20 @@ function start(port = 3000) {
   if (u.pathname === '/events') {
     const role = u.searchParams.get('role');
     if (!['sender','receiver'].includes(role) || u.searchParams.get('token') !== token || (role === 'sender' && !local(req))) { res.writeHead(403); return res.end(); }
-    if (clients[role]) { res.writeHead(409); return res.end(); }
+    const clientId = u.searchParams.get('client');
+    if (clients[role] && (!clientId || clients[role].clientId !== clientId)) { res.writeHead(409); return res.end(); }
     const other = role === 'sender' ? 'receiver' : 'sender';
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write('\n'); clients[role] = res;
+    const previous = clients[role];
+    res.clientId = clientId;
+    clients[role] = res;
+    previous?.end();
+    res.write('retry: 1500\n\n');
+    const heartbeat = setInterval(() => send(res, { type: 'heartbeat' }), 10000);
+    res.on('close', () => clearInterval(heartbeat));
     send(clients[other], { type: 'peer-joined', role });
     if (clients[other]) send(res, { type: 'peer-joined', role: other });
-    req.on('close', () => { if (clients[role] === res) { clients[role] = null; send(clients[other], { type: 'peer-left' }); } });
+    res.on('close', () => { if (clients[role] === res) { clients[role] = null; send(clients[other], { type: 'peer-left' }); } });
     return;
   }
   if (u.pathname === '/signal' && req.method === 'POST') {
