@@ -6,12 +6,15 @@ const fs = require('node:fs');
 test('receiver preserves live media and retries failed connections', async () => {
   const timers = new Map(), posts = [];
   const ui = { btn: {}, vol: {}, pill: { dataset: {} }, status: {}, audio: { play: async () => {} } };
-  let events, pc;
+  let events, pc, plays = 0;
+  const alternate = {};
+  ui.btn.after = () => {};
+  ui.audio.play = async () => { plays++; };
   const ctx = {
     crypto: require('node:crypto').webcrypto, console,
-    document: { getElementById: id => ui[id], addEventListener() {} },
-    startViz() {}, location: { hash: '#test' }, tuneOpus: s => s,
-    window: { addEventListener() {}, AudioContext: class { async resume() {} } },
+    document: { createElement: () => alternate, getElementById: id => ui[id], addEventListener() {} },
+    attachAnalyser() {}, startViz() {}, location: { hash: '#test' }, tuneOpus: s => s,
+    window: { addEventListener() {}, AudioContext: class { async resume() {} createGain() { return { gain: {}, connect() {}, disconnect() {} }; } createMediaStreamSource() { return { connect() {}, disconnect() {} }; } } },
     EventSource: class { constructor() { events = this; } },
     RTCPeerConnection: class {
       constructor() { pc = this; }
@@ -26,12 +29,18 @@ test('receiver preserves live media and retries failed connections', async () =>
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../public/receiver.js'), 'utf8'), ctx);
   ui.btn.onclick();
+  assert.equal(plays, 1);
   events.onopen();
   const message = async type => {
     events.onmessage({ data: JSON.stringify({ type }) });
     await new Promise(resolve => setImmediate(resolve));
   };
   await message('offer');
+  pc.ontrack({ streams: [{}] });
+  await alternate.onclick();
+  assert.equal(ui.audio.muted, true);
+  await alternate.onclick();
+  assert.equal(ui.audio.muted, false);
   const state = value => { pc.connectionState = value; pc.onconnectionstatechange(); };
   state('connected');
   await message('peer-left');
